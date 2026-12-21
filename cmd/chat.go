@@ -229,12 +229,17 @@ func cancelled(ctx context.Context, err error) error {
 	return err
 }
 
-// readPrompt resolves the prompt from the file, the arguments, or stdin. A
+// readPrompt resolves the prompt from the arguments, the file, or stdin. A
 // prompt given as an argument or a file is the instruction; when stdin is a
 // pipe, its contents are appended to that instruction rather than discarded.
 func readPrompt(in io.Reader, args []string, file string) (string, error) {
 	var prompt string
 	switch {
+	case len(args) > 0:
+		prompt = strings.Join(args, " ")
+		if strings.TrimSpace(prompt) == "" {
+			return "", errors.New("prompt is empty")
+		}
 	case file != "":
 		data, err := os.ReadFile(file)
 		if err != nil {
@@ -244,11 +249,6 @@ func readPrompt(in io.Reader, args []string, file string) (string, error) {
 			return "", fmt.Errorf("prompt file %s is empty", file)
 		}
 		prompt = string(data)
-	case len(args) > 0:
-		prompt = strings.Join(args, " ")
-		if strings.TrimSpace(prompt) == "" {
-			return "", errors.New("prompt is empty")
-		}
 	}
 
 	if stdinIsTerminal() {
