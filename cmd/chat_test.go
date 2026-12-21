@@ -210,19 +210,15 @@ func TestReadPromptMissingOrEmptyFile(t *testing.T) {
 }
 
 func TestReadPromptAppendsPipedInputToArgument(t *testing.T) {
-	home := useTempHome(t)
+	useTempHome(t)
 	stdinIsTerminal = func() bool { return false }
 
-	path := filepath.Join(home, "prompt.md")
-	if err := os.WriteFile(path, []byte("summarise\n"), 0600); err != nil {
-		t.Fatalf("write prompt file: %v", err)
-	}
-	got, err := readPrompt(strings.NewReader("piped data"), nil, path)
+	got, err := readPrompt(strings.NewReader("piped data\n"), []string{"summarise"}, "")
 	if err != nil {
 		t.Fatalf("readPrompt() error = %v", err)
 	}
-	if got != "summarise\npiped data" {
-		t.Errorf("readPrompt() = %q, want the file prompt followed by piped data", got)
+	if got != "summarise\npiped data\n" {
+		t.Errorf("readPrompt() = %q, want the argument followed by piped data", got)
 	}
 }
 

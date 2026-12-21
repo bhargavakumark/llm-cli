@@ -139,6 +139,29 @@ func TestSampleModels(t *testing.T) {
 	}
 }
 
+func TestAuthSetupVerifyAlonePromptsForTargetValues(t *testing.T) {
+	useTempHome(t)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"object":"list","data":[]}`)
+	}))
+	defer server.Close()
+
+	if _, _, err := runRoot(t, "", "auth", "setup", "--llm", "t",
+		"--base-url", server.URL, "--model", "m"); err != nil {
+		t.Fatalf("initial setup error = %v", err)
+	}
+
+	_, stderr, err := runRoot(t, "\n\n\n\n\n", "auth", "setup", "--llm", "t", "--verify")
+	if err != nil {
+		t.Fatalf("verify setup error = %v", err)
+	}
+	if !strings.Contains(stderr, "Base URL") || !strings.Contains(stderr, "Model") {
+		t.Errorf("verify-only setup did not prompt for target values: %q", stderr)
+	}
+}
+
 func TestAuthSetupVerifyFailureDoesNotSaveChanges(t *testing.T) {
 	useTempHome(t)
 

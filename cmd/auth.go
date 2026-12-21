@@ -52,9 +52,9 @@ func newAuthSetupCmd() *cobra.Command {
 		Short: "Create or update an LLM target",
 		Long: `Create or update a named target in ~/.config/llm-cli/config.json.
 
-With any flag set the command is non-interactive. With no flags it prompts
-for the base URL, model, and credentials, keeping the current value when
-you press ENTER.
+When any target-setting flag is set, the command is non-interactive. With no
+such flags it prompts for the base URL, model, and credentials, keeping the
+current value when you press ENTER. --verify alone still prompts.
 
 Credentials are a literal key (--key) or the name of an environment
 variable holding the key (--key-env), never both. An empty string clears

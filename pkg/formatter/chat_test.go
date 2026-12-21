@@ -28,6 +28,59 @@ func (s *spyWriter) all() string {
 	return strings.Join(s.writes, "")
 }
 
+func TestCodePrinterStripsWrappingFenceAcrossChunks(t *testing.T) {
+	var out bytes.Buffer
+	printer := NewCodePrinter(&out, nil)
+
+	for _, content := range []string{"```go\n", "fmt.", "Println(\"ok\")\n", "```"} {
+		if err := printer.Write(domain.Chunk{Content: content}); err != nil {
+			t.Fatalf("Write(%q) error = %v", content, err)
+		}
+	}
+	if err := printer.Finish(); err != nil {
+		t.Fatalf("Finish() error = %v", err)
+	}
+
+	if got, want := out.String(), "fmt.Println(\"ok\")\n"; got != want {
+		t.Errorf("output = %q, want %q", got, want)
+	}
+}
+
+func TestCodePrinterPreservesUnfencedAndProseAnswers(t *testing.T) {
+	tests := []struct {
+		name   string
+		answer string
+	}{
+		{name: "unfenced answer", answer: "  package main\n\nfunc main() {}"},
+		{name: "prose around a fence", answer: "Here is the code:\n```go\nfmt.Println(1)\n```"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var out bytes.Buffer
+			printer := NewCodePrinter(&out, nil)
+			if err := printer.Write(domain.Chunk{Content: test.answer}); err != nil {
+				t.Fatalf("Write() error = %v", err)
+			}
+			if err := printer.Finish(); err != nil {
+				t.Fatalf("Finish() error = %v", err)
+			}
+			if got, want := out.String(), test.answer+"\n"; got != want {
+				t.Errorf("output = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestCodePrinterPropagatesWriteFailure(t *testing.T) {
+	sentinel := errors.New("broken pipe")
+	printer := NewCodePrinter(&spyWriter{err: sentinel}, nil)
+
+	if err := printer.Write(domain.Chunk{Content: "plain answer"}); !errors.Is(err, sentinel) {
+		t.Fatalf("Write() error = %v, want writer error", err)
+	}
+}
+
 func TestStreamPrinterWritesContentImmediately(t *testing.T) {
 	spy := &spyWriter{}
 	printer := NewStreamPrinter(spy, nil)

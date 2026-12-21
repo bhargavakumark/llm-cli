@@ -303,6 +303,88 @@ func TestChatSystemPromptIsSent(t *testing.T) {
 	}
 }
 
+func TestChatSendsStylePromptWithoutUserSystem(t *testing.T) {
+	useTempHome(t)
+	server, body := sseServer(t, chunkLine(t, deltaChunk("ok")), "data: [DONE]\n\n")
+	targetConfig(t, "stub", server.URL, false)
+
+	if _, _, err := runChatCommand(t, false, "chat", "--llm", "stub", "hi"); err != nil {
+		t.Fatalf("chat error = %v", err)
+	}
+
+	want := `{"role":"system","content":"` + chatSystemPrompt + `"}`
+	if !strings.Contains(*body, want) {
+		t.Errorf("request body %s should contain built-in style instruction", *body)
+	}
+}
+
+func TestCodeStripsWrappingFenceFromStream(t *testing.T) {
+	useTempHome(t)
+	server, _ := sseServer(t,
+		chunkLine(t, deltaChunk("```go\n")),
+		chunkLine(t, deltaChunk("fmt.Println(\"ok\")\n")),
+		chunkLine(t, deltaChunk("```")),
+		"data: [DONE]\n\n",
+	)
+	targetConfig(t, "stub", server.URL, false)
+
+	stdout, _, err := runChatCommand(t, false, "code", "--llm", "stub", "write code")
+	if err != nil {
+		t.Fatalf("code error = %v", err)
+	}
+	if got, want := stdout, "fmt.Println(\"ok\")\n"; got != want {
+		t.Errorf("stdout = %q, want raw code %q", got, want)
+	}
+}
+
+func TestCodeStripsWrappingFenceWithoutStreaming(t *testing.T) {
+	useTempHome(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		body, err := json.Marshal(map[string]interface{}{
+			"model": "test-model",
+			"choices": []interface{}{map[string]interface{}{
+				"index": 0,
+				"message": map[string]string{
+					"role":    "assistant",
+					"content": "```go\nfmt.Println(1)\n```",
+				},
+				"finish_reason": "stop",
+			}},
+		})
+		if err != nil {
+			t.Errorf("marshal completion: %v", err)
+			return
+		}
+		_, _ = w.Write(body)
+	}))
+	defer server.Close()
+	targetConfig(t, "stub", server.URL, false)
+
+	stdout, _, err := runChatCommand(t, false, "code", "--llm", "stub", "--no-stream", "write code")
+	if err != nil {
+		t.Fatalf("code error = %v", err)
+	}
+	if got, want := stdout, "fmt.Println(1)\n"; got != want {
+		t.Errorf("stdout = %q, want raw code %q", got, want)
+	}
+}
+
+func TestCodeAppendsItsInstructionAfterUserSystem(t *testing.T) {
+	useTempHome(t)
+	server, body := sseServer(t, chunkLine(t, deltaChunk("ok")), "data: [DONE]\n\n")
+	targetConfig(t, "stub", server.URL, false)
+
+	if _, _, err := runChatCommand(t, false, "code", "--llm", "stub", "--system", "Go 1.27", "write code"); err != nil {
+		t.Fatalf("code error = %v", err)
+	}
+
+	want := `{"role":"system","content":"Go 1.27\n\n` + codeSystemPrompt + `"}`
+	if !strings.Contains(*body, want) {
+		t.Errorf("request body %s should preserve user context before the code instruction", *body)
+	}
+}
+
 func TestChatQuietSuppressesProgress(t *testing.T) {
 	useTempHome(t)
 	server, _ := sseServer(t, chunkLine(t, deltaChunk("answer")), "data: [DONE]\n\n")

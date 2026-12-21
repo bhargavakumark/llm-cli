@@ -47,9 +47,10 @@ inside a `0700` directory.
 
 ### `auth setup`
 
-Creates or updates one target. With any flag set the command is
-non-interactive; with no flags it prompts for the base URL, model and
-credentials, keeping the current value when you press ENTER.
+Creates or updates one target. When any target-setting flag is set, the
+command is non-interactive. With no such flags it prompts for the base URL,
+model and credentials, keeping the current value when you press ENTER.
+`--verify` alone still prompts.
 
 | Flag | Meaning |
 |---|---|
