@@ -2,6 +2,9 @@ package cmd
 
 import (
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -113,6 +116,54 @@ func TestAuthSetupClearsCredentialFields(t *testing.T) {
 	}
 	if got := loadConfig(t).LLMs["t"].APIKeyEnv; got != "" {
 		t.Errorf("APIKeyEnv = %q, want an empty string to clear it", got)
+	}
+}
+
+func TestSampleModels(t *testing.T) {
+	tests := []struct {
+		name string
+		ids  []string
+		want string
+	}{
+		{name: "empty", want: "none"},
+		{name: "sorts names", ids: []string{"z", "a", "m"}, want: "a, m, z"},
+		{name: "limits to three", ids: []string{"z", "a", "m", "b"}, want: "a, b, m, ..."},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := sampleModels(test.ids); got != test.want {
+				t.Errorf("sampleModels(%v) = %q, want %q", test.ids, got, test.want)
+			}
+		})
+	}
+}
+
+func TestAuthSetupVerifyFailureDoesNotSaveChanges(t *testing.T) {
+	useTempHome(t)
+
+	if _, _, err := runRoot(t, "", "auth", "setup", "--llm", "t",
+		"--base-url", "http://old.example", "--model", "old-model"); err != nil {
+		t.Fatalf("initial setup error = %v", err)
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, `{"error":{"message":"bad key"}}`)
+	}))
+	defer server.Close()
+
+	_, _, err := runRoot(t, "", "auth", "setup", "--llm", "t",
+		"--base-url", server.URL, "--model", "new-model", "--verify")
+	if err == nil || !strings.Contains(err.Error(), "verify failed, nothing saved") ||
+		!strings.Contains(err.Error(), "HTTP 401") {
+		t.Fatalf("verified setup error = %v, want verification failure", err)
+	}
+
+	target := loadConfig(t).LLMs["t"]
+	if target.BaseURL != "http://old.example" || target.Model != "old-model" {
+		t.Errorf("target after failed verification = %+v, want the saved target unchanged", target)
 	}
 }
 
